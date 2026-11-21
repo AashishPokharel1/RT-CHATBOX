@@ -14,7 +14,6 @@ export const ChatContextProvider = ({ children, user }) => {
   const [isMessagesLoading, setIsMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState(false);
   const [sendTextMessageError, setSendTextMessageError] = useState(null);
-  const [newMessage, setNewMessage] = useState(null);
   const [socket, setSocket] = useState(null);
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [notifications, setNotifications] = useState([]);
@@ -23,18 +22,36 @@ export const ChatContextProvider = ({ children, user }) => {
   //initial socket
 
   useEffect(() => {
-    const newSocket = io(`${import.meta.env.VITE_SOCKET_URL}`);
+    const token = user?.token;
+
+    // Do not connect if the user is not logged in
+    if (!token) {
+      setSocket(null);
+      return;
+    }
+
+    // Connect using the user's JWT
+    const newSocket = io(import.meta.env.VITE_SOCKET_URL, {
+      auth: {
+        token: token,
+      },
+    });
+
+    newSocket.on("connect_error", (error) => {
+      console.error("Socket connection rejected:", error.message);
+    });
+
     setSocket(newSocket);
 
     return () => {
       newSocket.disconnect();
     };
-  }, [user]);
+  }, [user?.token]);
 
   //add online users
   useEffect(() => {
     if (socket === null) return;
-    socket.emit("addNewUser", user?._id);
+    socket.emit("addNewUser");
     socket.on("getOnlineUsers", (res) => {
       setOnlineUsers(res);
     });
@@ -43,16 +60,6 @@ export const ChatContextProvider = ({ children, user }) => {
       socket.off("getOnlineUsers");
     };
   }, [socket]);
-
-  //sendmessage
-  useEffect(() => {
-    if (socket === null) return;
-
-    const recipientId = currentChat?.members?.find((id) => id !== user?._id);
-
-    socket.emit("sendMessage", { ...newMessage, recipientId });
-    getUserChats();
-  }, [newMessage]);
 
   // recieve message and notification
   useEffect(() => {
@@ -178,11 +185,15 @@ export const ChatContextProvider = ({ children, user }) => {
         return setSendTextMessageError(response);
       }
 
-      setNewMessage(response);
-      setMessages((prev) => [...prev, response]);
+      socket?.emit("sendMessage", {
+        messageId: String(response._id),
+      });
+
+      setMessages((prev) => [...(prev ?? []), response]);
+      getUserChats();
       setTextMessage("");
     },
-    [],
+    [socket, user?._id],
   );
 
   const updateCurrentChat = useCallback((chat) => {
