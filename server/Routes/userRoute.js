@@ -9,10 +9,12 @@ const {
 
 const router = express.Router();
 
+const requireAuth = require("../middleware/requireAuth");
+
 router.post("/register", registerUser);
 router.post("/login", loginUser);
-router.get("/find/:userId", findUser);
-router.get("/", getUsers);
+router.get("/find/:userId", requireAuth, findUser);
+router.get("/", requireAuth, getUsers);
 router.post("/verify-email", verifyEmail);
 
 module.exports = router;

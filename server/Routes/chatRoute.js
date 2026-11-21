@@ -7,6 +7,10 @@ const {
 
 const router = express.Router();
 
+const requireAuth = require("../middleware/requireAuth");
+
+router.use(requireAuth);
+
 router.post("/", createChat);
 router.get("/:userId", findUserChats);
 router.get("/find/:firstId/:secondId", findChat);
