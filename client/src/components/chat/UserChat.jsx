@@ -20,29 +20,39 @@ const UserChat = ({ chat, user }) => {
   const [latestMessage, setLatestMessage] = useState("");
 
   useEffect(() => {
-    if (
-      recipientUser === null ||
-      chat.lastMessage === "" ||
-      chat.lastSenderId === ""
-    )
+    if (!chat?.lastMessage) {
+      setLatestMessage("");
       return;
-    const decryptedBytes = CryptoJS.AES.decrypt(
-      chat.lastMessage,
-      chat.lastSenderId === user._id ? recipientUser.secureKey : user.secureKey,
-      {
-        padding: CryptoJS.pad.Pkcs7,
-      }
-    );
-    const decryptedMessage = decryptedBytes.toString(CryptoJS.enc.Utf8);
-    setLatestMessage(decryptedMessage);
-  }, [chat, messages]);
+    }
+
+    const key =
+      chat.lastSenderId === user?._id
+        ? recipientUser?.secureKey
+        : user?.secureKey;
+
+    // Do not attempt decryption without a valid key
+    if (!key) {
+      setLatestMessage("[Encrypted message unavailable]");
+      return;
+    }
+
+    try {
+      const bytes = CryptoJS.AES.decrypt(chat.lastMessage, key);
+
+      setLatestMessage(
+        bytes.toString(CryptoJS.enc.Utf8) || "[Unable to decrypt message]",
+      );
+    } catch (error) {
+      setLatestMessage("[Unable to decrypt message]");
+    }
+  }, [chat, messages, recipientUser, user]);
 
   const unreadNotifications = unreadNotificationsFunc(notifications);
   const thisUserNotifications = unreadNotifications?.filter(
-    (n) => n.senderId === recipientUser?._id
+    (n) => n.senderId === recipientUser?._id,
   );
   const isOnline = onlineUsers?.some(
-    (user) => user?.userId === recipientUser?._id
+    (user) => user?.userId === recipientUser?._id,
   );
 
   const truncateText = (text) => {

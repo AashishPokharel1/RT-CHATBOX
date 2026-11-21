@@ -1,10 +1,27 @@
 export const baseUrl = import.meta.env.VITE_BASE_URL;
 
+const getAuthHeaders = () => {
+  try {
+    const user = JSON.parse(localStorage.getItem("User") || "null");
+
+    if (user?.token) {
+      return {
+        Authorization: `Bearer ${user.token}`,
+      };
+    }
+  } catch (error) {
+    console.error("Unable to read authentication data");
+  }
+
+  return {};
+};
+
 export const postRequest = async (url, body) => {
   const response = await fetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      ...getAuthHeaders(),
     },
     body,
   });
@@ -27,7 +44,9 @@ export const postRequest = async (url, body) => {
 };
 
 export const getRequest = async (url) => {
-  const response = await fetch(url);
+  const response = await fetch(url, {
+    headers: getAuthHeaders(),
+  });
 
   const data = await response.json();
 

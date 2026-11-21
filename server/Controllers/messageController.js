@@ -1,10 +1,9 @@
 const mongoose = require("mongoose");
-
+const { encryptMessage, decryptMessage } = require("../utils/messageCrypto");
 const chatModel = require("../Models/chatModel");
 const messageModel = require("../Models/messageModel");
 
 //createMessage
-
 
 const createMessage = async (req, res) => {
   const { chatId, text } = req.body;
@@ -32,7 +31,7 @@ const createMessage = async (req, res) => {
 
     // Check conversation membership
     const isMember = chat.members.some(
-      (id) => String(id) === String(req.userId)
+      (id) => String(id) === String(req.userId),
     );
 
     if (!isMember) {
@@ -42,19 +41,24 @@ const createMessage = async (req, res) => {
     }
 
     // Use the verified JWT identity
+    const encryptedText = encryptMessage(text);
+
     const message = new messageModel({
       chatId,
       senderId: req.userId,
-      text,
+      text: encryptedText,
     });
 
     const savedMessage = await message.save();
 
-    chat.lastMessage = text;
+    chat.lastMessage = encryptedText;
     chat.lastSenderId = req.userId;
     await chat.save();
 
-    return res.status(201).json(savedMessage);
+    return res.status(201).json({
+      ...savedMessage.toObject(),
+      text,
+    });
   } catch (error) {
     console.error("Message creation failed");
 
@@ -63,7 +67,6 @@ const createMessage = async (req, res) => {
     });
   }
 };
-
 
 //getMessage
 
@@ -86,7 +89,7 @@ const getMessages = async (req, res) => {
     }
 
     const isMember = chat.members.some(
-      (memberId) => String(memberId) === String(req.userId)
+      (memberId) => String(memberId) === String(req.userId),
     );
 
     if (!isMember) {
@@ -95,11 +98,33 @@ const getMessages = async (req, res) => {
       });
     }
 
-    const messages = await messageModel
-      .find({ chatId })
-      .sort({ createdAt: 1 });
+    const messages = await messageModel.find({ chatId }).sort({ createdAt: 1 });
 
-    return res.status(200).json(messages);
+    const decryptedMessages = messages.map((message) => {
+      const data = message.toObject();
+
+      // Older test messages use a different format.
+      if (typeof data.text !== "string" || !data.text.startsWith("gcm:v1:")) {
+        return {
+          ...data,
+          text: "[Legacy message unavailable]",
+        };
+      }
+
+      try {
+        return {
+          ...data,
+          text: decryptMessage(data.text),
+        };
+      } catch (error) {
+        return {
+          ...data,
+          text: "[Message could not be decrypted]",
+        };
+      }
+    });
+
+    return res.status(200).json(decryptedMessages);
   } catch (error) {
     console.error("Failed to fetch messages");
 
@@ -109,5 +134,4 @@ const getMessages = async (req, res) => {
   }
 };
 
-
-module.exports = {createMessage, getMessages};
+module.exports = { createMessage, getMessages };

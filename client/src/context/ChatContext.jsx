@@ -2,7 +2,6 @@ import { createContext, useState, useEffect, useCallback } from "react";
 import { baseUrl, getRequest, postRequest } from "../utils/services";
 export const ChatContext = createContext();
 import { io } from "socket.io-client";
-import CryptoJs from "crypto-js";
 
 export const ChatContextProvider = ({ children, user }) => {
   const [userChats, setUserChats] = useState(null);
@@ -65,10 +64,20 @@ export const ChatContextProvider = ({ children, user }) => {
   useEffect(() => {
     if (socket === null) return;
 
-    socket.on("getMessage", (res) => {
-      if (currentChat?._id !== res.chatId) return;
+    socket.on("getMessage", async (res) => {
+      if (!res?.chatId || currentChat?._id !== res.chatId) {
+        return;
+      }
 
-      setMessages((prev) => [...prev, res]);
+      // Retrieve messages through the authorized backend
+      const response = await getRequest(`${baseUrl}/messages/${res.chatId}`);
+
+      if (!Array.isArray(response)) {
+        console.error("Unable to retrieve messages");
+        return;
+      }
+
+      setMessages(response);
       getUserChats();
     });
 
@@ -122,6 +131,12 @@ export const ChatContextProvider = ({ children, user }) => {
   }, [user]);
 
   useEffect(() => {
+    if (!currentChat?._id) {
+      setMessages([]);
+      setIsMessagesLoading(false);
+      setMessagesError(null);
+      return;
+    }
     const getMessages = async () => {
       setIsMessagesLoading(true);
       setMessagesError(null);
@@ -167,19 +182,17 @@ export const ChatContextProvider = ({ children, user }) => {
     ) => {
       if (!textMessage) return console.log("You must type something");
 
-      let encryptedText = CryptoJs.AES.encrypt(
-        textMessage,
-        recipientUser.secureKey,
-      ).toString();
-
       const response = await postRequest(
         `${baseUrl}/messages`,
         JSON.stringify({
           chatId: currentChatId,
-          senderId: sender._id,
-          text: encryptedText,
+          text: textMessage,
         }),
       );
+
+      socket?.emit("sendMessage", {
+        messageId: String(response._id),
+      });
 
       if (response.error) {
         return setSendTextMessageError(response);

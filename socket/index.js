@@ -7,8 +7,7 @@ const { Server } = require("socket.io");
 
 const server = http.createServer();
 
-const io = new Server(server, { cors: {origin: "*"}});
-
+const io = new Server(server, { cors: { origin: "*" } });
 
 if (!process.env.JWT_SECRET_KEY) {
   throw new Error("JWT_SECRET_KEY is missing");
@@ -23,11 +22,9 @@ io.use((socket, next) => {
   }
 
   try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET_KEY,
-      { algorithms: ["HS256"] }
-    );
+    const decoded = jwt.verify(token, process.env.JWT_SECRET_KEY, {
+      algorithms: ["HS256"],
+    });
 
     if (typeof decoded._id !== "string") {
       return next(new Error("Invalid token"));
@@ -42,7 +39,6 @@ io.use((socket, next) => {
   }
 });
 
-
 let onlineUsers = [];
 
 io.on("connection", (socket) => {
@@ -50,126 +46,114 @@ io.on("connection", (socket) => {
 
   //listen to connection
 
-socket.on("addNewUser", () => {
-  // Identity comes from the verified JWT, not the client
-  const userId = socket.data.userId;
+  socket.on("addNewUser", () => {
+    // Identity comes from the verified JWT, not the client
+    const userId = socket.data.userId;
 
-  if (!userId) {
-    return socket.disconnect(true);
-  }
+    if (!userId) {
+      return socket.disconnect(true);
+    }
 
-  // Register this connection only once
-  const alreadyRegistered = onlineUsers.some(
-    (user) => user.socketId === socket.id
-  );
+    // Register this connection only once
+    const alreadyRegistered = onlineUsers.some(
+      (user) => user.socketId === socket.id,
+    );
 
-  if (!alreadyRegistered) {
-    onlineUsers.push({
-      userId,
-      socketId: socket.id,
-    });
-  }
+    if (!alreadyRegistered) {
+      onlineUsers.push({
+        userId,
+        socketId: socket.id,
+      });
+    }
 
-  io.emit("getOnlineUsers", onlineUsers);
-});
-
+    io.emit("getOnlineUsers", onlineUsers);
+  });
 
   // add message
 
+  socket.on("sendMessage", async ({ messageId } = {}) => {
+    try {
+      const senderId = String(socket.data.userId);
 
-socket.on("sendMessage", async ({ messageId } = {}) => {
-  try {
-    const senderId = String(socket.data.userId);
+      // Validate the message ID
+      if (
+        typeof messageId !== "string" ||
+        !mongoose.isValidObjectId(messageId)
+      ) {
+        return socket.emit("messageError", {
+          message: "Invalid message ID",
+        });
+      }
 
-    // Validate the message ID
-    if (
-      typeof messageId !== "string" ||
-      !mongoose.isValidObjectId(messageId)
-    ) {
-      return socket.emit("messageError", {
-        message: "Invalid message ID"
+      const db = mongoose.connection.db;
+
+      // Retrieve the original saved message
+      const message = await db.collection("messages").findOne({
+        _id: new mongoose.Types.ObjectId(messageId),
       });
-    }
 
-    const db = mongoose.connection.db;
+      // Verify the authenticated sender
+      if (
+        !message ||
+        String(message.senderId) !== senderId ||
+        !mongoose.isValidObjectId(message.chatId)
+      ) {
+        return socket.emit("messageError", {
+          message: "Message not authorized",
+        });
+      }
 
-    // Retrieve the original saved message
-    const message = await db.collection("messages").findOne({
-      _id: new mongoose.Types.ObjectId(messageId)
-    });
-
-    // Verify the authenticated sender
-    if (
-      !message ||
-      String(message.senderId) !== senderId ||
-      !mongoose.isValidObjectId(message.chatId)
-    ) {
-      return socket.emit("messageError", {
-        message: "Message not authorized"
+      // Retrieve the associated conversation
+      const chat = await db.collection("chats").findOne({
+        _id: new mongoose.Types.ObjectId(message.chatId),
       });
-    }
 
-    // Retrieve the associated conversation
-    const chat = await db.collection("chats").findOne({
-      _id: new mongoose.Types.ObjectId(message.chatId)
-    });
+      const members = chat?.members?.map(String);
 
-    const members = chat?.members?.map(String);
+      // Verify conversation membership
+      if (
+        !members ||
+        members.length !== 2 ||
+        new Set(members).size !== 2 ||
+        !members.includes(senderId)
+      ) {
+        return socket.emit("messageError", {
+          message: "Access denied",
+        });
+      }
 
-    // Verify conversation membership
-    if (
-      !members ||
-      members.length !== 2 ||
-      new Set(members).size !== 2 ||
-      !members.includes(senderId)
-    ) {
-      return socket.emit("messageError", {
-        message: "Access denied"
-      });
-    }
+      // Determine the authorized recipient
+      const recipientId = members.find((id) => id !== senderId);
 
-    // Determine the authorized recipient
-    const recipientId = members.find(
-      id => id !== senderId
-    );
+      // Use message data from MongoDB, not the client
 
-    // Use message data from MongoDB, not the client
-    const safeMessage = {
-      _id: String(message._id),
-      chatId: String(message.chatId),
-      senderId,
-      text: message.text,
-      createdAt: message.createdAt
-    };
+      const safeMessage = {
+        messageId: String(message._id),
+        chatId: String(message.chatId),
+        senderId,
+      };
 
-    const recipients = onlineUsers.filter(
-      user => String(user.userId) === recipientId
-    );
-
-    for (const recipient of recipients) {
-      io.to(recipient.socketId).emit(
-        "getMessage",
-        safeMessage
+      const recipients = onlineUsers.filter(
+        (user) => String(user.userId) === recipientId,
       );
 
-      io.to(recipient.socketId).emit(
-        "getNotification",
-        {
+      for (const recipient of recipients) {
+        io.to(recipient.socketId).emit("getMessage", safeMessage);
+
+        io.to(recipient.socketId).emit("getNotification", {
           senderId,
           isRead: false,
-          date: new Date()
-        }
-      );
+          date: new Date(),
+        });
+      }
+    } catch (error) {
+      console.error("Message delivery failed");
+
+      socket.emit("messageError", {
+        message: "Unable to deliver message",
+      });
     }
-  } catch (error) {
-    console.error("Message delivery failed");
-
-    socket.emit("messageError", {
-      message: "Unable to deliver message"
-    });
-  }
-});
-
+  });
 
   socket.on("disconnect", () => {
     onlineUsers = onlineUsers.filter((user) => user.socketId !== socket.id);
@@ -177,7 +161,6 @@ socket.on("sendMessage", async ({ messageId } = {}) => {
     io.emit("getOnlineUsers", onlineUsers);
   });
 });
-
 
 async function startServer() {
   if (!process.env.ATLAS_URI) {

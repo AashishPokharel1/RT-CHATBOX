@@ -50,7 +50,7 @@ const registerUser = async (req, res) => {
 
     res
       .status(200)
-      .json({ _id: user._id, name, email, token, secureKey: user.secureKey });
+      .json({ _id: user._id, name, email, token, });
   } catch (error) {
     console.log(error);
     res.status(500).json(error);
@@ -77,7 +77,6 @@ const loginUser = async (req, res) => {
       name: user.name,
       email,
       token,
-      secureKey: user.secureKey,
       isVerified: user.isVerified,
     });
   } catch (error) {
@@ -146,7 +145,6 @@ const verifyEmail = async (req, res) => {
         email: user.email,
         token,
         isVerified: user?.isVerified,
-        secureKey: user.secureKey,
       });
     } else res.status(404).json("Email verification failed, invalid token!");
   } catch (error) {

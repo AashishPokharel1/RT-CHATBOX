@@ -27,8 +27,8 @@ const ChatBox = () => {
         textMessage,
         user,
         currentChat._id,
-        sendTextMessage,
-        recipientUser
+        setTextMessage,
+        recipientUser,
       );
     }
   }
@@ -53,16 +53,10 @@ const ChatBox = () => {
       <Stack gap={3} className="messages">
         {messages &&
           messages.map((message, index) => {
-            const decryptedBytes = CryptoJS.AES.decrypt(
-              message.text,
-              message.senderId === user._id
-                ? recipientUser.secureKey
-                : user.secureKey,
-              {
-                padding: CryptoJS.pad.Pkcs7,
-              }
-            );
-            const decryptedMessage = decryptedBytes.toString(CryptoJS.enc.Utf8);
+            const decryptedMessage =
+              typeof message.text === "string"
+                ? message.text
+                : "[Message unavailable]";
 
             return (
               <Stack
@@ -99,7 +93,7 @@ const ChatBox = () => {
               user,
               currentChat._id,
               sendTextMessage,
-              recipientUser
+              recipientUser,
             );
           }}
         >
