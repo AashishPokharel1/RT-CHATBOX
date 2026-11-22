@@ -14,9 +14,6 @@ const createToken = (_id) => {
 const registerUser = async (req, res) => {
   try {
     const { name, email, password } = req.body;
-    const keyLengthInBytes = 32; // 32 bytes for AES-256
-    const aesKey = crypto.randomBytes(keyLengthInBytes);
-    const aesKeyHex = aesKey.toString("hex");
 
     let user = await userModel.findOne({ email });
 
@@ -35,7 +32,6 @@ const registerUser = async (req, res) => {
       name,
       email,
       password,
-      secureKey: aesKeyHex,
       emailToken: crypto.randomBytes(64).toString("hex"),
     });
 
@@ -48,9 +44,7 @@ const registerUser = async (req, res) => {
 
     const token = createToken(user._id);
 
-    res
-      .status(200)
-      .json({ _id: user._id, name, email, token, });
+    res.status(200).json({ _id: user._id, name, email, token });
   } catch (error) {
     console.log(error);
     res.status(500).json(error);
@@ -85,12 +79,9 @@ const loginUser = async (req, res) => {
   }
 };
 
-
 const findUser = async (req, res) => {
   try {
-    const user = await userModel
-      .findById(req.params.userId)
-      .select("_id name");
+    const user = await userModel.findById(req.params.userId).select("_id name");
 
     if (!user) {
       return res.status(404).json({
@@ -106,13 +97,9 @@ const findUser = async (req, res) => {
   }
 };
 
-
-
 const getUsers = async (req, res) => {
   try {
-    const users = await userModel
-      .find()
-      .select("_id name");
+    const users = await userModel.find().select("_id name");
 
     return res.status(200).json(users);
   } catch (error) {
@@ -121,7 +108,6 @@ const getUsers = async (req, res) => {
     });
   }
 };
-
 
 const verifyEmail = async (req, res) => {
   try {

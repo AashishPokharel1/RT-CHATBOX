@@ -6,7 +6,6 @@ import { useFetchRecipientUser } from "../../hooks/useFetchRecipient";
 import moment from "moment";
 import InputEmoji from "react-input-emoji";
 import { useState } from "react";
-import CryptoJS from "crypto-js";
 
 const ChatBox = () => {
   const { user } = useContext(AuthContext);

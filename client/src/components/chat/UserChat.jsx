@@ -6,7 +6,6 @@ import { ChatContext } from "../../context/ChatContext";
 import { unreadNotificationsFunc } from "../../utils/unreadNotifications";
 import { useFetchLatestMessage } from "../../hooks/useFetchLatestMessage";
 import moment from "moment";
-import CryptoJS from "crypto-js";
 
 const UserChat = ({ chat, user }) => {
   const { recipientUser } = useFetchRecipientUser(chat, user);
@@ -25,27 +24,8 @@ const UserChat = ({ chat, user }) => {
       return;
     }
 
-    const key =
-      chat.lastSenderId === user?._id
-        ? recipientUser?.secureKey
-        : user?.secureKey;
-
-    // Do not attempt decryption without a valid key
-    if (!key) {
-      setLatestMessage("[Encrypted message unavailable]");
-      return;
-    }
-
-    try {
-      const bytes = CryptoJS.AES.decrypt(chat.lastMessage, key);
-
-      setLatestMessage(
-        bytes.toString(CryptoJS.enc.Utf8) || "[Unable to decrypt message]",
-      );
-    } catch (error) {
-      setLatestMessage("[Unable to decrypt message]");
-    }
-  }, [chat, messages, recipientUser, user]);
+    setLatestMessage("[Message preview unavailable]");
+  }, [chat?.lastMessage]);
 
   const unreadNotifications = unreadNotificationsFunc(notifications);
   const thisUserNotifications = unreadNotifications?.filter(
