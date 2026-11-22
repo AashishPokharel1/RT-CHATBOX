@@ -14,28 +14,47 @@ if (!process.env.JWT_SECRET_KEY) {
 }
 
 // Authenticate every incoming Socket.IO connection
-io.use((socket, next) => {
+
+io.use(async (socket, next) => {
   const token = socket.handshake.auth?.token;
 
   if (typeof token !== "string" || !token) {
     return next(new Error("Authentication required"));
   }
 
+  let decoded;
+
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET_KEY, {
+    decoded = jwt.verify(token, process.env.JWT_SECRET_KEY, {
       algorithms: ["HS256"],
     });
-
-    if (typeof decoded._id !== "string") {
-      return next(new Error("Invalid token"));
-    }
-
-    // Store the verified identity on the connection
-    socket.data.userId = decoded._id;
-
-    next();
   } catch (error) {
     return next(new Error("Invalid or expired token"));
+  }
+
+  if (!decoded || !mongoose.isObjectIdOrHexString(decoded._id)) {
+    return next(new Error("Invalid token identity"));
+  }
+
+  try {
+    const user = await mongoose.connection.db.collection("users").findOne(
+      {
+        _id: new mongoose.Types.ObjectId(decoded._id),
+      },
+      {
+        projection: { _id: 1 },
+      },
+    );
+
+    if (!user) {
+      return next(new Error("Account no longer exists"));
+    }
+
+    socket.data.userId = String(user._id);
+
+    return next();
+  } catch (error) {
+    return next(new Error("Authentication service unavailable"));
   }
 });
 
@@ -124,6 +143,26 @@ io.on("connection", (socket) => {
 
       // Determine the authorized recipient
       const recipientId = members.find((id) => id !== senderId);
+
+      // Atomically claim this message for real-time notification.
+      // Only the first request can successfully claim it.
+      const claim = await db.collection("messages").updateOne(
+        {
+          _id: message._id,
+          realtimeEventClaimedAt: { $exists: false },
+        },
+        {
+          $set: {
+            realtimeEventClaimedAt: new Date(),
+          },
+        },
+      );
+
+      if (claim.modifiedCount !== 1) {
+        return socket.emit("messageError", {
+          message: "Message already processed",
+        });
+      }
 
       // Use message data from MongoDB, not the client
 
