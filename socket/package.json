@@ -14,6 +14,10 @@
     "dotenv": "^16.3.1",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^7.8.14",
-    "socket.io": "^4.7.1"
+    "socket.io": "4.8.4"
+  },
+  "resolutions": {
+    "socket.io-parser": "4.2.7",
+    "socket.io-adapter": "2.5.8"
   }
 }
