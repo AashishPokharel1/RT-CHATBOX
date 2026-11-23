@@ -4,18 +4,12 @@ import { useFetchRecipientUser } from "../../hooks/useFetchRecipient";
 import avatar from "../../assets/avatar.svg";
 import { ChatContext } from "../../context/ChatContext";
 import { unreadNotificationsFunc } from "../../utils/unreadNotifications";
-import { useFetchLatestMessage } from "../../hooks/useFetchLatestMessage";
-import moment from "moment";
+import PropTypes from "prop-types";
 
 const UserChat = ({ chat, user }) => {
   const { recipientUser } = useFetchRecipientUser(chat, user);
-  const {
-    onlineUsers,
-    notifications,
-    markThisUserNotificationsAsRead,
-    messages,
-    getUserChats,
-  } = useContext(ChatContext);
+  const { onlineUsers, notifications, markThisUserNotificationsAsRead } =
+    useContext(ChatContext);
   const [latestMessage, setLatestMessage] = useState("");
 
   useEffect(() => {
@@ -69,9 +63,6 @@ const UserChat = ({ chat, user }) => {
         </div>
       </div>
       <div className="d-flex flex-column align-items-end">
-        <div className="date">
-          {moment(latestMessage?.createdAt).calendar()}
-        </div>
         <div
           className={
             thisUserNotifications?.length > 0 ? "this-user-notifications" : ""
@@ -85,6 +76,16 @@ const UserChat = ({ chat, user }) => {
       </div>
     </Stack>
   );
+};
+
+UserChat.propTypes = {
+  chat: PropTypes.shape({
+    lastMessage: PropTypes.string,
+  }).isRequired,
+
+  user: PropTypes.shape({
+    userId: PropTypes.string,
+  }).isRequired,
 };
 
 export default UserChat;

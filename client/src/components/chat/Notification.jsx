@@ -4,11 +4,16 @@ import { AuthContext } from "../../context/AuthContext";
 import { unreadNotificationsFunc } from "../../utils/unreadNotifications";
 import moment from "moment";
 
-const notification = () => {
+const Notification = () => {
   const [isOpen, setIsOpen] = useState(false);
   const { user } = useContext(AuthContext);
-  const { notifications, userChats, allUsers, markAllNotificationsAsRead,markNotificationAsRead } =
-    useContext(ChatContext);
+  const {
+    notifications,
+    userChats,
+    allUsers,
+    markAllNotificationsAsRead,
+    markNotificationAsRead,
+  } = useContext(ChatContext);
 
   const unreadNotifications = unreadNotificationsFunc(notifications);
   const modifiedNotifications = notifications.map((n) => {
@@ -50,9 +55,9 @@ const notification = () => {
               Mark all as read
             </div>
           </div>
-          {modifiedNotifications?.length === 0 ?(
+          {modifiedNotifications?.length === 0 ? (
             <span className="notification">No notification yet</span>
-          ): null}
+          ) : null}
           {modifiedNotifications &&
             modifiedNotifications.map((n, index) => {
               return (
@@ -61,7 +66,7 @@ const notification = () => {
                   className={
                     n.isRead ? "notification" : "notification not-read"
                   }
-                  onClick = {()=>{
+                  onClick={() => {
                     markNotificationAsRead(n, userChats, user, notifications);
                     setIsOpen(false);
                   }}
@@ -79,4 +84,4 @@ const notification = () => {
   );
 };
 
-export default notification;
+export default Notification;

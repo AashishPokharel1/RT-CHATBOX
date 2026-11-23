@@ -1,7 +1,9 @@
 import { createContext, useState, useEffect, useCallback } from "react";
-import { baseUrl, getRequest, postRequest } from "../utils/services";
-export const ChatContext = createContext();
+import PropTypes from "prop-types";
 import { io } from "socket.io-client";
+import { baseUrl, getRequest, postRequest } from "../utils/services";
+
+export const ChatContext = createContext();
 
 export const ChatContextProvider = ({ children, user }) => {
   const [userChats, setUserChats] = useState(null);
@@ -11,29 +13,50 @@ export const ChatContextProvider = ({ children, user }) => {
   const [currentChat, setCurrentChat] = useState(null);
   const [messages, setMessages] = useState(null);
   const [isMessagesLoading, setIsMessagesLoading] = useState(false);
-  const [messagesError, setMessagesError] = useState(false);
+  const [messagesError, setMessagesError] = useState(null);
   const [sendTextMessageError, setSendTextMessageError] = useState(null);
   const [socket, setSocket] = useState(null);
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [allUsers, setAllUsers] = useState([]);
 
-  //initial socket
+  // Fetch chats belonging to the authenticated user.
+  const getUserChats = useCallback(async () => {
+    if (!user?._id) return;
 
+    setIsUserChatsLoading(true);
+    setUserChatsError(null);
+
+    try {
+      const response = await getRequest(`${baseUrl}/chats/${user._id}`);
+
+      if (!Array.isArray(response)) {
+        setUserChatsError(response);
+        return;
+      }
+
+      setUserChats(response);
+    } catch (error) {
+      setUserChatsError({
+        message: error.message,
+      });
+    } finally {
+      setIsUserChatsLoading(false);
+    }
+  }, [user?._id]);
+
+  // Connect to Socket.IO with the authenticated JWT.
   useEffect(() => {
     const token = user?.token;
 
-    // Do not connect if the user is not logged in
     if (!token) {
       setSocket(null);
+      setOnlineUsers([]);
       return;
     }
 
-    // Connect using the user's JWT
     const newSocket = io(import.meta.env.VITE_SOCKET_URL, {
-      auth: {
-        token: token,
-      },
+      auth: { token },
     });
 
     newSocket.on("connect_error", (error) => {
@@ -47,29 +70,41 @@ export const ChatContextProvider = ({ children, user }) => {
     };
   }, [user?.token]);
 
-  //add online users
+  // Register the authenticated user as online.
   useEffect(() => {
-    if (socket === null) return;
-    socket.emit("addNewUser");
-    socket.on("getOnlineUsers", (res) => {
-      setOnlineUsers(res);
-    });
+    if (!socket) return;
+
+    const handleConnect = () => {
+      socket.emit("addNewUser");
+    };
+
+    const handleOnlineUsers = (users) => {
+      setOnlineUsers(users);
+    };
+
+    socket.on("connect", handleConnect);
+    socket.on("getOnlineUsers", handleOnlineUsers);
+
+    if (socket.connected) {
+      handleConnect();
+    }
 
     return () => {
-      socket.off("getOnlineUsers");
+      socket.off("connect", handleConnect);
+      socket.off("getOnlineUsers", handleOnlineUsers);
     };
   }, [socket]);
 
-  // recieve message and notification
+  // Receive real-time messages and notifications.
   useEffect(() => {
-    if (socket === null) return;
+    if (!socket) return;
 
-    socket.on("getMessage", async (res) => {
+    const handleMessage = async (res) => {
       if (!res?.chatId || currentChat?._id !== res.chatId) {
         return;
       }
 
-      // Retrieve messages through the authorized backend
+      // Retrieve messages from the authorized backend.
       const response = await getRequest(`${baseUrl}/messages/${res.chatId}`);
 
       if (!Array.isArray(response)) {
@@ -79,42 +114,54 @@ export const ChatContextProvider = ({ children, user }) => {
 
       setMessages(response);
       getUserChats();
-    });
+    };
 
-    socket.on("getNotification", (res) => {
-      const isChatOpen = currentChat?.members.some((id) => id === res.senderId);
-      if (isChatOpen) {
-        setNotifications((prev) => [{ ...res, isRead: true }, ...prev]);
-      } else {
-        setNotifications((prev) => [res, ...prev]);
-      }
+    const handleNotification = (res) => {
+      const isChatOpen = currentChat?.members?.some(
+        (id) => id === res.senderId,
+      );
+
+      setNotifications((prev) => [
+        { ...res, isRead: Boolean(isChatOpen) },
+        ...prev,
+      ]);
+
       getUserChats();
-    });
+    };
+
+    socket.on("getMessage", handleMessage);
+    socket.on("getNotification", handleNotification);
 
     return () => {
-      socket.off("getMessage");
-      socket.off("getNotifications");
+      socket.off("getMessage", handleMessage);
+      socket.off("getNotification", handleNotification);
     };
-  }, [socket, currentChat]);
+  }, [socket, currentChat, getUserChats]);
 
+  // Fetch users and calculate potential chats.
   useEffect(() => {
+    if (!user?._id) {
+      setPotentialChats([]);
+      setAllUsers([]);
+      return;
+    }
+
     const getUsers = async () => {
       const response = await getRequest(`${baseUrl}/users`);
 
-      if (response.error) {
-        return console.log("Error fetching users", response);
+      if (!Array.isArray(response)) {
+        console.error("Error fetching users");
+        return;
       }
 
-      const pChats = response.filter((u) => {
-        let isChatCreated = false;
-
-        if (user?._id === u._id) return false;
-
-        if (userChats) {
-          isChatCreated = userChats?.some((chat) => {
-            return chat.members[0] === u._id || chat.members[1] === u._id;
-          });
+      const pChats = response.filter((otherUser) => {
+        if (user._id === otherUser._id) {
+          return false;
         }
+
+        const isChatCreated = userChats?.some((chat) =>
+          chat.members?.includes(otherUser._id),
+        );
 
         return !isChatCreated;
       });
@@ -124,12 +171,14 @@ export const ChatContextProvider = ({ children, user }) => {
     };
 
     getUsers();
-  }, [userChats]);
+  }, [user?._id, userChats]);
 
+  // Load the authenticated user's chats.
   useEffect(() => {
     getUserChats();
-  }, [user]);
+  }, [getUserChats]);
 
+  // Load messages when the selected chat changes.
   useEffect(() => {
     if (!currentChat?._id) {
       setMessages([]);
@@ -137,76 +186,78 @@ export const ChatContextProvider = ({ children, user }) => {
       setMessagesError(null);
       return;
     }
+
     const getMessages = async () => {
       setIsMessagesLoading(true);
       setMessagesError(null);
 
-      const response = await getRequest(
-        `${baseUrl}/messages/${currentChat?._id}`,
-      );
+      try {
+        const response = await getRequest(
+          `${baseUrl}/messages/${currentChat._id}`,
+        );
 
-      setIsMessagesLoading(false);
+        if (!Array.isArray(response)) {
+          setMessagesError(response);
+          return;
+        }
 
-      if (response.error) {
-        return setMessagesError(response);
+        setMessages(response);
+      } catch (error) {
+        setMessagesError({
+          message: error.message,
+        });
+      } finally {
+        setIsMessagesLoading(false);
       }
-      setMessages(response);
     };
 
     getMessages();
-  }, [currentChat]);
+  }, [currentChat?._id]);
 
-  async function getUserChats() {
-    if (user?._id) {
-      setIsUserChatsLoading(true);
-      setUserChatsError(null);
-
-      const response = await getRequest(`${baseUrl}/chats/${user?._id}`);
-      setIsUserChatsLoading(false);
-
-      if (response.error) {
-        return setUserChatsError(response);
-      }
-
-      setUserChats(response);
-    }
-  }
-
+  // Save a message before requesting real-time delivery.
   const sendTextMessage = useCallback(
-    async (
-      textMessage,
-      sender,
-      currentChatId,
-      setTextMessage,
-      recipientUser,
-    ) => {
-      if (!textMessage) return console.log("You must type something");
+    async (...args) => {
+      // Preserve the existing calling convention.
+      const [textMessage, , currentChatId, setTextMessage] = args;
 
-      const response = await postRequest(
-        `${baseUrl}/messages`,
-        JSON.stringify({
-          chatId: currentChatId,
-          text: textMessage,
-        }),
-      );
-
-      socket?.emit("sendMessage", {
-        messageId: String(response._id),
-      });
-
-      if (response.error) {
-        return setSendTextMessageError(response);
+      if (!textMessage?.trim()) {
+        return;
       }
 
-      socket?.emit("sendMessage", {
-        messageId: String(response._id),
-      });
+      setSendTextMessageError(null);
 
-      setMessages((prev) => [...(prev ?? []), response]);
-      getUserChats();
-      setTextMessage("");
+      try {
+        const response = await postRequest(
+          `${baseUrl}/messages`,
+          JSON.stringify({
+            chatId: currentChatId,
+            text: textMessage,
+          }),
+        );
+
+        if (!response?._id || response.error) {
+          setSendTextMessageError(
+            response || { message: "Unable to send message" },
+          );
+          return;
+        }
+
+        // Emit once, and only after successful persistence.
+        socket?.emit("sendMessage", {
+          messageId: String(response._id),
+        });
+
+        setMessages((prev) => [...(prev ?? []), response]);
+
+        getUserChats();
+        setTextMessage("");
+      } catch (error) {
+        setSendTextMessageError({
+          message: error.message,
+        });
+      }
     },
-    [socket, user?._id],
+    [socket, getUserChats],
   );
 
   const updateCurrentChat = useCallback((chat) => {
@@ -221,68 +272,51 @@ export const ChatContextProvider = ({ children, user }) => {
         secondId,
       }),
     );
-    if (response.error) {
-      return console.log("Error creating chat", response);
+
+    if (response?.error || !response?._id) {
+      console.error("Error creating chat", response);
+      return;
     }
 
-    setUserChats((prev) => [...prev, response]);
+    setUserChats((prev) => [...(prev ?? []), response]);
   }, []);
 
-  const markAllNotificationsAsRead = useCallback((notifications) => {
-    const mNotifications = notifications.map((n) => {
-      return { ...n, isRead: true };
-    });
-
-    setNotifications(mNotifications);
+  const markAllNotificationsAsRead = useCallback((items) => {
+    setNotifications(items.map((n) => ({ ...n, isRead: true })));
   }, []);
 
   const markNotificationAsRead = useCallback(
-    (n, userChats, user, notifications) => {
-      //find chat to open
+    (n, chats, currentUser, items) => {
+      const desiredChat = chats?.find((chat) => {
+        const chatMembers = [currentUser?._id, n.senderId];
 
-      const desiredChat = userChats.find((chat) => {
-        const chatMembers = [user._id, n.senderId];
-        const isDesiredChat = chat?.members.every((member) => {
-          return chatMembers.includes(member);
-        });
-
-        return isDesiredChat;
+        return chat?.members?.every((member) => chatMembers.includes(member));
       });
 
-      // mark notification as read
-      const mNotifications = notifications.map((el) => {
-        if (n.senderId === el.senderId) {
-          return { ...n, isRead: true };
-        } else {
-          return el;
-        }
-      });
+      const updatedNotifications = items.map((item) =>
+        item.senderId === n.senderId ? { ...item, isRead: true } : item,
+      );
 
-      updateCurrentChat(desiredChat);
-      setNotifications(mNotifications);
+      if (desiredChat) {
+        updateCurrentChat(desiredChat);
+      }
+
+      setNotifications(updatedNotifications);
     },
-    [],
+    [updateCurrentChat],
   );
 
   const markThisUserNotificationsAsRead = useCallback(
-    (thisUserNotifications, notifications) => {
-      //mark notifications as read
+    (thisUserNotifications, items) => {
+      const updatedNotifications = items.map((item) => {
+        const shouldMarkRead = thisUserNotifications.some(
+          (n) => n.senderId === item.senderId,
+        );
 
-      const mNotifications = notifications.map((el) => {
-        let notification;
-
-        thisUserNotifications.forEach((n) => {
-          if (n.senderId === el.senderId) {
-            notification = { ...n, isRead: true };
-          } else {
-            notification = el;
-          }
-        });
-
-        return notification;
+        return shouldMarkRead ? { ...item, isRead: true } : item;
       });
 
-      setNotifications(mNotifications);
+      setNotifications(updatedNotifications);
     },
     [],
   );
@@ -301,6 +335,7 @@ export const ChatContextProvider = ({ children, user }) => {
         isMessagesLoading,
         messagesError,
         sendTextMessage,
+        sendTextMessageError,
         onlineUsers,
         notifications,
         allUsers,
@@ -313,4 +348,12 @@ export const ChatContextProvider = ({ children, user }) => {
       {children}
     </ChatContext.Provider>
   );
+};
+
+ChatContextProvider.propTypes = {
+  children: PropTypes.node.isRequired,
+  user: PropTypes.shape({
+    _id: PropTypes.string,
+    token: PropTypes.string,
+  }),
 };

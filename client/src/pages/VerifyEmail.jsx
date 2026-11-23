@@ -8,13 +8,10 @@ const VerifyEmail = () => {
   const { user, updateUser } = useContext(AuthContext);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(false);
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
   const emailToken = searchParams.get("emailToken");
-
-  console.log(user);
-  console.log("emailToken",emailToken)
 
   useEffect(() => {
     (async () => {
@@ -29,7 +26,7 @@ const VerifyEmail = () => {
 
           const response = await postRequest(
             `${baseUrl}/users/verify-email`,
-            JSON.stringify({ emailToken })
+            JSON.stringify({ emailToken }),
           );
           setIsLoading(false);
           console.log("res", response);
@@ -41,7 +38,7 @@ const VerifyEmail = () => {
         }
       }
     })();
-  }, [emailToken, user]);
+  }, [emailToken, user?.isVerified, navigate, updateUser]);
 
   return (
     <div>

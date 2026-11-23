@@ -1,4 +1,5 @@
 import { createContext, useCallback, useEffect, useState } from "react";
+import PropTypes from "prop-types";
 import { baseUrl, postRequest } from "../utils/services";
 
 export const AuthContext = createContext();
@@ -21,7 +22,6 @@ export const AuthContextProvider = ({ children }) => {
 
   useEffect(() => {
     const user = localStorage.getItem("User");
-
     setUser(JSON.parse(user));
   }, []);
 
@@ -33,10 +33,10 @@ export const AuthContextProvider = ({ children }) => {
     setLoginInfo(info);
   }, []);
 
-  const updateUser = useCallback((response)=>{
+  const updateUser = useCallback((response) => {
     localStorage.setItem("User", JSON.stringify(response));
-    setUser(response)
-  },[])
+    setUser(response);
+  }, []);
 
   const registerUser = useCallback(
     async (e) => {
@@ -46,7 +46,7 @@ export const AuthContextProvider = ({ children }) => {
 
       const response = await postRequest(
         `${baseUrl}/users/register`,
-        JSON.stringify(registerInfo)
+        JSON.stringify(registerInfo),
       );
 
       setIsRegisterLoading(false);
@@ -58,7 +58,7 @@ export const AuthContextProvider = ({ children }) => {
       localStorage.setItem("User", JSON.stringify(response));
       setUser(response);
     },
-    [registerInfo]
+    [registerInfo],
   );
 
   const loginUser = useCallback(
@@ -70,8 +70,9 @@ export const AuthContextProvider = ({ children }) => {
 
       const response = await postRequest(
         `${baseUrl}/users/login`,
-        JSON.stringify(loginInfo)
+        JSON.stringify(loginInfo),
       );
+
       setIsLoginLoading(false);
 
       if (response.error) {
@@ -81,7 +82,7 @@ export const AuthContextProvider = ({ children }) => {
       localStorage.setItem("User", JSON.stringify(response));
       setUser(response);
     },
-    [loginInfo]
+    [loginInfo],
   );
 
   const logoutUser = useCallback(() => {
@@ -110,4 +111,8 @@ export const AuthContextProvider = ({ children }) => {
       {children}
     </AuthContext.Provider>
   );
+};
+
+AuthContextProvider.propTypes = {
+  children: PropTypes.node.isRequired,
 };
