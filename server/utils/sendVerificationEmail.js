@@ -4,7 +4,7 @@ const sendVerificationMail = (user) => {
   const transporter = createMailTransporter();
 
   const mailOptions = {
-    from: '"Chat App" <aashishpokharel58@gmail.com>',
+    from: `"Chat App" <${process.env.EMAIL_USER}>`,
     to: user.email,
     subject: "Verify your email...",
     html: `<p> Hello ${user.name}, verify youre email by clicking this link... </p>

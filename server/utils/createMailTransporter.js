@@ -1,15 +1,15 @@
 const nodemailer = require("nodemailer");
 
 const createMailTransporter = () => {
-    const transporter = nodemailer.createTransport({
-        service: "gmail",
-        auth: {
-            user: "aashishpokharel58@gmail.com",
-            pass : process.env.Email_Pass,
-        },
-    });
+  const transporter = nodemailer.createTransport({
+    service: "gmail",
+    auth: {
+      user: process.env.EMAIL_USER,
+      pass: process.env.Email_Pass,
+    },
+  });
 
-    return transporter;
+  return transporter;
 };
 
-module.exports ={ createMailTransporter }; 
+module.exports = { createMailTransporter };
