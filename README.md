@@ -145,6 +145,17 @@ This project demonstrates practical experience in:
 
 ## Project Status
 
-Security hardening and initial automated tests completed.
+Security hardening and the initial automated test suite
+were completed in December 2026.
 
-Documentation, final repository review, and publication of the security-improvements branch are in progress.
+All 32 automated security tests passed in the local test
+environment.
+
+The security assessment and source code are publicly
+available in this repository.
+
+Remaining security limitations and dependency findings
+are documented in SECURITY_ASSESSMENT.md.
+
+This project is a security-hardening exercise and has
+not undergone an independent production security audit.
